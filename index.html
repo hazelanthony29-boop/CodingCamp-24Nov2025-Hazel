@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>To-Do List Hazel</title>
+    <style>
+        /*
+         * Bagian Styling (CSS)
+         * Gue pakai gradien buat background biar enggak polosan.
+         */
+        body {
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            min-height: 100vh;
+            margin: 0;
+            padding-top: 50px;
+        }
+
+        .container {
+            background-color: #ffffff;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+            width: 90%;
+            max-width: 550px; /* Lebar dilebarkan sedikit untuk input deadline */
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 25px;
+            border-bottom: 2px solid #e0e0e0;
+            padding-bottom: 10px;
+        }
+
+        .input-group {
+            display: flex;
+            margin-bottom: 25px;
+            gap: 10px; /* Jarak antar input */
+        }
+
+        #task-input {
+            flex-grow: 1;
+            padding: 12px;
+            border: 2px solid #007bff;
+            border-radius: 8px;
+            font-size: 16px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+        
+        #deadline-input {
+            width: 150px; /* Ukuran khusus untuk input tanggal */
+            padding: 12px;
+            border: 2px solid #28a745;
+            border-radius: 8px;
+            font-size: 16px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        #add-button {
+            padding: 12px 20px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 8px; /* Border radius diubah karena input sudah terpisah */
+            cursor: pointer;
+            font-size: 16px;
+            transition: background-color 0.3s, transform 0.1s;
+        }
+
+        #add-button:hover {
+            background-color: #0056b3;
+        }
+
+        /* Daftar Item */
+        #task-list {
+            list-style: none;
+            padding: 0;
+        }
+
+        .task-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: #f9f9f9;
+            margin-bottom: 10px;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+            transition: all 0.4s ease-out; 
+            border-left: 5px solid transparent; /* Untuk indikator deadline */
+        }
+        
+        /* Indikator deadline terlewat */
+        .task-item.overdue {
+            border-left: 5px solid #dc3545; /* Merah */
+            background-color: #fff0f0; /* Background lebih pucat */
+        }
+
+        .task-item.completed .task-text {
+            text-decoration: line-through;
+            color: #888;
+        }
+
+        .task-content {
+            flex-grow: 1;
+        }
+        
+        .task-info {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .task-date {
+            display: block;
+            font-size: 12px;
+            color: #aaa;
+            margin-top: 4px;
+        }
+        
+        .deadline-text {
+            font-size: 14px;
+            font-weight: bold;
+            color: #28a745; /* Warna hijau default */
+        }
+        
+        .task-item.overdue .deadline-text {
+            color: #dc3545; /* Warna merah untuk overdue */
+        }
+
+        /* Kelas untuk efek animasi 'Goreng' (Hapus) */
+        .fry-out {
+            opacity: 0;
+            height: 0; 
+            padding: 0;
+            margin-bottom: 0;
+            transform: scale(0.8);
+            overflow: hidden;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1> To-Do List</h1>
+        
+        <div class="input-group">
+            <input type="text" id="task-input" placeholder="Tulis tugas baru...">
+            <input type="date" id="deadline-input" title="Tentukan Deadline">
+            <button id="add-button">Tambah Tugas</button>
+        </div>
+
+        <ul id="task-list">
+            </ul>
+    </div>
+
+    <script>
+        //
+        // Bagian Logika (JavaScript)
+        //
+        document.addEventListener('DOMContentLoaded', () => {
+            const taskInput = document.getElementById('task-input');
+            const deadlineInput = document.getElementById('deadline-input'); // Ambil input deadline
+            const addButton = document.getElementById('add-button');
+            const taskList = document.getElementById('task-list');
+
+            // Fungsi sederhana buat bikin timestamp
+            function getTimestamp() {
+                const now = new Date();
+                const date = now.toLocaleDateString('id-ID');
+                const time = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+                return `Ditulis: ${date} ${time}`;
+            }
+
+            // Fungsi untuk memformat tanggal deadline
+            function formatDeadline(dateString) {
+                if (!dateString) return '';
+                const date = new Date(dateString);
+                // Kita tambahkan 1 hari (24 jam) karena input date sering menganggap UTC
+                date.setHours(date.getHours() + 24); 
+                return date.toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' });
+            }
+            
+            // Fungsi untuk cek apakah deadline sudah terlewat
+            function isOverdue(dateString) {
+                if (!dateString) return false;
+                const deadline = new Date(dateString);
+                // Set waktu deadline ke akhir hari (23:59:59)
+                deadline.setHours(23, 59, 59, 999); 
+                const today = new Date();
+                
+                // Jika tanggal hari ini LEBIH BESAR dari deadline, berarti terlewat
+                return today > deadline;
+            }
+
+            // Fungsi utama buat nambahin tugas
+            function addTask() {
+                const taskText = taskInput.value.trim();
+                const deadlineText = deadlineInput.value; // Ambil nilai deadline
+
+                if (taskText === "") {
+                    alert("Jangan biarin tugas kosong, dong");
+                    return;
+                }
+
+                const listItem = document.createElement('li');
+                listItem.classList.add('task-item');
+                
+                // Cek status overdue saat dibuat
+                const overdue = isOverdue(deadlineText);
+                if (overdue) {
+                    listItem.classList.add('overdue');
+                }
+
+                // Teks deadline yang akan ditampilkan
+                const deadlineDisplay = deadlineText ? 
+                    `<span class="deadline-text">Batas Waktu: ${formatDeadline(deadlineText)}</span>` :
+                    `<span class="deadline-text" style="color:#aaa;">Batas Waktu: Tidak Ditentukan</span>`;
+
+
+                // Isi konten & timestamp
+                const taskContent = `
+                    <div class="task-content">
+                        <div class="task-info">
+                            <span class="task-text">${taskText}</span>
+                            ${deadlineDisplay}
+                            <span class="task-date">${getTimestamp()}</span>
+                        </div>
+                    </div>
+                    <div class="actions">
+                        <button onclick="toggleComplete(this.closest('.task-item'))" style="background-color: #28a745; color: white; border:none; padding: 8px 12px; border-radius: 5px; cursor: pointer;">Selesai</button>
+                        <button onclick="fryTask(this.closest('.task-item'))" style="background-color: #dc3545; color: white; border:none; padding: 8px 12px; border-radius: 5px; cursor: pointer; margin-left: 10px;">Batal</button>
+                    </div>
+                `;
+
+                listItem.innerHTML = taskContent;
+                taskList.appendChild(listItem);
+                taskInput.value = '';
+                deadlineInput.value = ''; // Bersihkan input deadline juga
+                taskInput.focus();
+            }
+            
+            // Fungsi toggleComplete dan fryTask tetap echo "# CodingCamp-24Nov2025-Hazel" >> README.mdsama, tapi dideklarasikan global
+            window.toggleComplete = (listItem) => {
+                const isCompleted = listItem.classList.toggle('completed');
+                const completeButton = listItem.querySelector('.actions button:first-child');
+                
+                if (isCompleted) {
+                    completeButton.textContent = '↩️ Batal Selesai';
+                } else {
+                    completeButton.textContent = '✅ Selesai';
+                }
+            }
+
+            window.fryTask = (listItem) => {
+                listItem.classList.add('fry-out');
+                setTimeout(() => {
+                    listItem.remove();
+                }, 400); 
+            }
+
+            // Event Listeners (biar bisa diklik dan di-enter)
+            addButton.addEventListener('click', addTask);
+            taskInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    addTask();
+                }
+            });
+            deadlineInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    addTask();
+                }
+            });
+        });
+    </script>
+</body>
+</html>
